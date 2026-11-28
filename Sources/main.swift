@@ -186,12 +186,37 @@ func tapKey(_ combo: KeyCombo) {
     postKey(combo, down: false)
 }
 
+// Types text into the frontmost app as Unicode key events, a few characters
+// per event so emoji and other multi-unit characters are never split.
+func typeText(_ text: String) {
+    let source = CGEventSource(stateID: .hidSystemState)
+    var chunk: [UniChar] = []
+    func flush() {
+        guard !chunk.isEmpty else { return }
+        for down in [true, false] {
+            guard let e = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { continue }
+            e.flags = []
+            e.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+            e.post(tap: .cghidEventTap)
+        }
+        chunk.removeAll()
+        usleep(8_000)
+    }
+    for ch in text {
+        let units = Array(String(ch).utf16)
+        if chunk.count + units.count > 16 { flush() }
+        chunk.append(contentsOf: units)
+    }
+    flush()
+}
+
 // MARK: - Config
 
 enum Binding {
     case none
     case key(KeyCombo, hold: Bool, repeats: Bool, tapOnRelease: Bool)
     case open(String)
+    case text(String, submit: Bool)
     case slot
 }
 
@@ -210,31 +235,37 @@ let desktopApp = "com.anthropic.claudefordesktop"
 // Written to disk on first run so you can see and edit every mapping.
 let defaultConfigJSON = """
 {
-  "_doc": "Codex Micro -> Claude. Profiles are checked in order; the first whose apps include the frontmost app wins, then 'any' fills gaps. Binding forms: \\"none\\", \\"slot\\" (top keys: jump to that key's session), {\\"key\\": \\"shift+up\\"}, {\\"key\\": \\"space\\", \\"hold\\": true, \\"repeat\\": true}, {\\"open\\": \\"claude://...\\"}. Inputs: AG00-AG05 (top keys), ACT06-ACT09 (row below), ACT10 (mic bar), ACT12 (bottom CODEX key), ENC_CW/ENC_CC (dial turn), ENC_CLK (dial press), JOY_UP/JOY_DOWN/JOY_LEFT/JOY_RIGHT. Edits apply on the next key press.",
+  "_doc": "Codex Micro -> Claude. Profiles are checked in order; the first whose apps include the frontmost app wins, then 'any' fills gaps. Binding forms: \\"none\\", \\"slot\\" (top keys: jump to that key's session), {\\"key\\": \\"shift+up\\"}, {\\"key\\": \\"space\\", \\"hold\\": true, \\"repeat\\": true}, {\\"open\\": \\"claude://...\\"}, {\\"text\\": \\"Keep going.\\", \\"submit\\": true}. Inputs: AG00-AG05 (top keys), ACT06-ACT09 (row below: bolt, check, cross, fork), ACT10 (mic bar), ACT12 (bottom chat key), ENC_CW/ENC_CC (dial turn), ENC_CLK (dial press), JOY_UP/JOY_DOWN/JOY_LEFT/JOY_RIGHT. Edits apply on the next key press.",
   "profiles": [
     {
       "name": "terminal",
       "apps": \(String(data: try! JSONSerialization.data(withJSONObject: terminalApps), encoding: .utf8)!),
       "bindings": {
         "ACT06": {"key": "shift+tab"},
-        "ACT07": {"key": "escape"},
+        "ACT07": {"key": "return"},
+        "ACT08": {"key": "escape"},
         "ACT10": {"key": "space", "hold": true, "repeat": true},
         "ACT12": {"key": "return"},
         "ENC_CW": {"key": "shift+up"},
         "ENC_CC": {"key": "shift+down"},
-        "ENC_CLK": "none"
+        "ENC_CLK": "none",
+        "JOY_UP": {"key": "up"},
+        "JOY_DOWN": {"key": "down"}
       }
     },
     {
       "name": "desktop",
       "apps": ["\(desktopApp)"],
       "bindings": {
-        "ACT07": {"key": "escape"},
+        "ACT07": {"key": "return"},
+        "ACT08": {"key": "escape"},
         "ACT10": {"key": "cmd+d", "tapOnRelease": true},
         "ACT12": {"key": "return"},
         "ENC_CLK": {"key": "cmd+shift+e"},
         "ENC_CW": {"key": "down"},
-        "ENC_CC": {"key": "up"}
+        "ENC_CC": {"key": "up"},
+        "JOY_UP": {"key": "up"},
+        "JOY_DOWN": {"key": "down"}
       }
     },
     {
@@ -244,8 +275,9 @@ let defaultConfigJSON = """
         "AG00": "slot", "AG01": "slot", "AG02": "slot",
         "AG03": "slot", "AG04": "slot", "AG05": "slot",
         "ACT11": "none",
-        "ACT08": {"open": "claude://code/needs-input"},
-        "ACT09": {"open": "claude://code/new"}
+        "ACT09": {"open": "claude://code/new"},
+        "JOY_LEFT": {"open": "claude://code/needs-input"},
+        "JOY_RIGHT": {"text": "Keep going."}
       }
     }
   ]
@@ -262,6 +294,7 @@ func parseBinding(_ value: Any) -> Binding? {
     }
     guard let obj = value as? [String: Any] else { return nil }
     if let url = obj["open"] as? String { return .open(url) }
+    if let text = obj["text"] as? String { return .text(text, submit: obj["submit"] as? Bool ?? false) }
     if let key = obj["key"] as? String, let combo = parseCombo(key) {
         let hold = (obj["hold"] as? Bool ?? false) || combo.bareModifier
         return .key(combo, hold: hold, repeats: obj["repeat"] as? Bool ?? false,
@@ -848,6 +881,12 @@ final class Daemon {
             break
         case .open(let url):
             if let u = URL(string: url) { NSWorkspace.shared.open(u) }
+        case .text(let text, let submit):
+            typeText(text)
+            if submit, let enter = parseCombo("return") {
+                usleep(60_000)
+                tapKey(enter)
+            }
         case .slot:
             if act == 1, let digit = input.last?.wholeNumberValue { focusSlot(digit) }
         case .key(let combo, let hold, let repeats, let tapOnRelease):

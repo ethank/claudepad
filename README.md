@@ -56,14 +56,17 @@ nothing, see Troubleshooting.
 | Control | Terminal (Ghostty, iTerm2, Terminal, kitty, Warp, WezTerm, Alacritty) | Claude desktop app |
 | --- | --- | --- |
 | Top keys 1–6 (`AG00`–`AG05`) | Jump to that key's session (from any app) | Same |
-| Row 2, key 1 (`ACT06`) | Shift+Tab: cycle permission mode | none |
-| Row 2, key 2 (`ACT07`) | Escape: interrupt | Escape |
-| Row 2, key 3 (`ACT08`) | Open "Sessions waiting for you" (from any app) | Same |
-| Row 2, key 4 (`ACT09`) | New Claude Code session (from any app) | Same |
+| ⚡ key (`ACT06`) | Shift+Tab: cycle permission mode | none |
+| ✓ key (`ACT07`) | Return: approve a permission prompt, or submit | Return |
+| ✕ key (`ACT08`) | Escape: reject a permission prompt, or interrupt | Escape |
+| ↗↘ key (`ACT09`) | New Claude Code session (from any app) | Same |
 | Mic bar (`ACT10`) | Hold to talk (holds Space) | Hold to talk (⌘D on press and again on release) |
 | Bottom key (`ACT12`) | Return: submit | Return |
 | Dial turn (`ENC_CW` / `ENC_CC`) | Shift+Up / Shift+Down: effort | Moves through the effort menu |
 | Dial press (`ENC_CLK`) | none | ⇧⌘E: opens the effort menu |
+| Joystick up / down (`JOY_UP` / `JOY_DOWN`) | Up / Down arrow: move through prompt options | Same |
+| Joystick left (`JOY_LEFT`) | Open "Sessions waiting for you" (from any app) | Same |
+| Joystick right (`JOY_RIGHT`) | Types "Keep going." without sending it (any app) | Same |
 
 The top-key lights show each session's state:
 
@@ -92,6 +95,7 @@ input names and binding forms:
 - `{"key": "space", "hold": true, "repeat": true}`: holds the key while the input is held.
 - `{"key": "cmd+d", "tapOnRelease": true}`: taps the key on press and again on release.
 - `{"open": "claude://..."}`: opens a link.
+- `{"text": "Keep going."}`: types the text. Add `"submit": true` to press Return after it.
 
 Profiles are matched by the frontmost app's bundle ID. Add your terminal to the
 `terminal` profile's `apps` list if it isn't there.
